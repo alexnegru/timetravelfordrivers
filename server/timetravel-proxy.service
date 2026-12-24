@@ -1,0 +1,13 @@
+[Unit]
+Description=Time Travel for Drivers proxy
+After=network-online.target
+
+[Service]
+WorkingDirectory=/root/claudealex/timetravel-drivers/server
+EnvironmentFile=/root/claudealex/timetravel-drivers/server/.env
+ExecStart=/usr/local/bin/node server.mjs
+Restart=on-failure
+MemoryMax=150M
+
+[Install]
+WantedBy=multi-user.target

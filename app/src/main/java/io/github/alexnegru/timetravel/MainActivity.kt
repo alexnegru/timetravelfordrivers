@@ -1,0 +1,496 @@
+package io.github.alexnegru.timetravel
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import io.github.alexnegru.timetravel.core.DestinationParser
+import io.github.alexnegru.timetravel.core.Eta
+import io.github.alexnegru.timetravel.core.LatLon
+import io.github.alexnegru.timetravel.core.Place
+import io.github.alexnegru.timetravel.core.TripStats
+import io.github.alexnegru.timetravel.ui.DialView
+import io.github.alexnegru.timetravel.ui.LadderView
+import io.github.alexnegru.timetravel.ui.Palette
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/**
+ * One activity with three panes: destination search, the trip display and
+ * the trip summary. The trip state decides which pane shows.
+ */
+class MainActivity : Activity() {
+
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private val onTripChanged = { render() }
+    private var pendingPlace: Place? = null
+    private var searchSerial = 0
+
+    private lateinit var searchPane: LinearLayout
+    private lateinit var input: EditText
+    private lateinit var searchStatus: TextView
+    private lateinit var results: LinearLayout
+
+    private lateinit var tripPane: LinearLayout
+    private lateinit var tripHeader: TextView
+    private lateinit var tripStatus: TextView
+    private lateinit var dial: DialView
+    private lateinit var ladder: LadderView
+
+    private lateinit var summaryPane: LinearLayout
+    private lateinit var summaryTitle: TextView
+    private lateinit var summaryFacts: TextView
+    private lateinit var summaryLadder: LadderView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = FrameLayout(this).apply { setBackgroundColor(Palette.BLACK) }
+        buildSearchPane()
+        buildTripPane()
+        buildSummaryPane()
+        root.addView(searchPane, MATCH_PARENT, MATCH_PARENT)
+        root.addView(tripPane, MATCH_PARENT, MATCH_PARENT)
+        root.addView(summaryPane, MATCH_PARENT, MATCH_PARENT)
+        // Android 15 draws the app under the system bars. Keep the content clear of them.
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val i = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+                )
+                v.setPadding(i.left, i.top, i.right, i.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                v.setPadding(
+                    insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom
+                )
+            }
+            insets
+        }
+        setContentView(root)
+        applyOrientation()
+        render()
+        if (savedInstanceState == null) handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // The app is on the screen, so the floating window has no use.
+        Trip.overlayWanted = false
+        Trip.addListener(onTripChanged)
+        render()
+    }
+
+    override fun onStop() {
+        Trip.removeListener(onTripChanged)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        io.shutdownNow()
+        super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyOrientation()
+    }
+
+    /** Dial beside the lines in a wide window, dial above the lines in a tall one. */
+    private fun applyOrientation() {
+        val c = resources.configuration
+        tripBody.orientation =
+            if (c.screenWidthDp > c.screenHeightDp) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        // A short window (split screen) has no room for the dial above the lines.
+        val tall = c.screenHeightDp >= 420 || c.screenWidthDp > c.screenHeightDp
+        dial.visibility = if (tall) View.VISIBLE else View.GONE
+    }
+
+    // ---- Panes ----
+
+    private lateinit var tripBody: LinearLayout
+
+    private fun buildSearchPane() {
+        searchPane = column().apply { setPadding(dp(20), dp(24), dp(20), dp(12)) }
+        searchPane.addView(label("Time Travel for Drivers", 22f, Palette.AMBER, bold = true))
+        searchPane.addView(label("Where do you want to go?", 14f, Palette.TEXT_DIM).apply { setPadding(0, dp(4), 0, dp(16)) })
+
+        input = EditText(this).apply {
+            hint = "Destination"
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH) { search(); true } else false
+            }
+        }
+        searchPane.addView(input, MATCH_PARENT, WRAP_CONTENT)
+        searchPane.addView(button("Search") { search() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+
+        searchStatus = label("", 14f, Palette.TEXT_DIM).apply { setPadding(0, dp(12), 0, dp(4)) }
+        searchPane.addView(searchStatus)
+
+        results = column()
+        searchPane.addView(ScrollView(this).apply { addView(results) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        val footer = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        footer.addView(label("v${BuildConfig.VERSION_NAME}", 12f, Palette.TEXT_FAINT), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        footer.addView(label("Settings", 14f, Palette.TEXT_DIM).apply {
+            setPadding(dp(12), dp(8), 0, dp(8))
+            setOnClickListener { showSettings() }
+        })
+        searchPane.addView(footer, MATCH_PARENT, WRAP_CONTENT)
+    }
+
+    private fun buildTripPane() {
+        tripPane = column().apply { setPadding(dp(8), dp(8), dp(8), dp(8)) }
+        tripHeader = label("", 16f, Palette.TEXT, bold = true).apply {
+            setSingleLine()
+            gravity = Gravity.CENTER
+        }
+        tripStatus = label("", 14f, Palette.AMBER).apply { gravity = Gravity.CENTER }
+        tripPane.addView(tripHeader, MATCH_PARENT, WRAP_CONTENT)
+        tripPane.addView(tripStatus, MATCH_PARENT, WRAP_CONTENT)
+
+        dial = DialView(this)
+        ladder = LadderView(this)
+        tripBody = LinearLayout(this)
+        tripBody.addView(dial, LinearLayout.LayoutParams(0, 0, 1f).matchCross())
+        tripBody.addView(ladder, LinearLayout.LayoutParams(0, 0, 1f).matchCross())
+        tripPane.addView(tripBody, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        val buttons = LinearLayout(this)
+        val lp = { LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(dp(4), dp(8), dp(4), 0) } }
+        buttons.addView(button("Open in Waze") { openWaze() }, lp())
+        buttons.addView(button("Float") { float() }, lp())
+        buttons.addView(button("End trip") { endTrip() }, lp())
+        tripPane.addView(buttons, MATCH_PARENT, WRAP_CONTENT)
+    }
+
+    private fun buildSummaryPane() {
+        summaryPane = column().apply { setPadding(dp(20), dp(24), dp(20), dp(12)) }
+        summaryPane.addView(label("Trip summary", 22f, Palette.AMBER, bold = true))
+        summaryTitle = label("", 16f, Palette.TEXT).apply { setPadding(0, dp(4), 0, dp(12)) }
+        summaryPane.addView(summaryTitle)
+        summaryFacts = label("", 18f, Palette.TEXT).apply {
+            typeface = Typeface.MONOSPACE
+            setLineSpacing(dp(4).toFloat(), 1f)
+        }
+        summaryPane.addView(summaryFacts)
+        summaryPane.addView(
+            label("The same distance at a different average speed:", 14f, Palette.TEXT_DIM)
+                .apply { setPadding(0, dp(16), 0, dp(4)) }
+        )
+        summaryLadder = LadderView(this).apply { baseLabel = "YOU" }
+        summaryPane.addView(summaryLadder, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        summaryPane.addView(button("Done") { Trip.dismissSummary() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+    }
+
+    /**
+     * The body changes between vertical and horizontal. With MATCH_PARENT on
+     * both axes and equal weights, the two views share the space in both cases.
+     */
+    private fun LinearLayout.LayoutParams.matchCross() = apply {
+        width = MATCH_PARENT
+        height = MATCH_PARENT
+    }
+
+    // ---- Render ----
+
+    private fun render() {
+        val dest = Trip.destination
+        val summary = Trip.summary
+        searchPane.visibility = if (dest == null && summary == null) View.VISIBLE else View.GONE
+        tripPane.visibility = if (dest != null) View.VISIBLE else View.GONE
+        summaryPane.visibility = if (dest == null && summary != null) View.VISIBLE else View.GONE
+
+        if (dest != null) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            val km = Trip.remainingM?.let { " · " + formatKm(it) } ?: ""
+            tripHeader.text = dest.name + km
+            tripStatus.text = Trip.status ?: ""
+            tripStatus.visibility = if (Trip.status == null) View.GONE else View.VISIBLE
+            dial.speedKmh = Trip.speedKmh
+            ladder.rows = Trip.ladder()
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        if (summary != null) renderSummary(summary)
+    }
+
+    private fun renderSummary(s: TripStats.Summary) {
+        summaryTitle.text = s.destination
+        summaryFacts.text = String.format(
+            Locale.US, "Time      %s\nDistance  %s\nAverage   %.0f km/h",
+            Eta.formatDuration(s.seconds), formatKm(s.distanceM), s.avgKmh
+        )
+        summaryLadder.rows = s.rows
+    }
+
+    private fun formatKm(m: Double): String =
+        if (m < 1000) "${m.toInt()} m" else String.format(Locale.US, if (m < 100_000) "%.1f km" else "%.0f km", m / 1000)
+
+    // ---- Destination ----
+
+    private fun search() {
+        val q = input.text.toString().trim()
+        if (q.length < 2) return
+        hideKeyboard()
+        // Coordinates typed by hand need no server.
+        DestinationParser.parse(q).point?.let {
+            startTrip(Place(q, "", it.lat, it.lon))
+            return
+        }
+        val serial = ++searchSerial
+        searchStatus.text = "Searching…"
+        results.removeAllViews()
+        val api = Api(this)
+        val near = lastKnownPoint()
+        io.execute {
+            val r = runCatching { api.search(q, near) }
+            main.post {
+                if (serial != searchSerial) return@post
+                r.onSuccess { showResults(it) }
+                    .onFailure { searchStatus.text = it.message ?: "Network error" }
+            }
+        }
+    }
+
+    private fun showResults(places: List<Place>) {
+        searchStatus.text = if (places.isEmpty()) "No place found" else ""
+        results.removeAllViews()
+        for (p in places) {
+            val item = column().apply {
+                setPadding(dp(4), dp(12), dp(4), dp(12))
+                isClickable = true
+                setOnClickListener { startTrip(p) }
+            }
+            item.addView(label(p.name, 17f, Palette.TEXT, bold = true))
+            if (p.address.isNotEmpty()) item.addView(label(p.address, 14f, Palette.TEXT_DIM))
+            results.addView(item, MATCH_PARENT, WRAP_CONTENT)
+        }
+    }
+
+    /** A place shared from a map app, or a geo: link. */
+    private fun handleIntent(intent: Intent?) {
+        val text = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            else -> null
+        } ?: return
+        val parsed = DestinationParser.parse(text)
+        val point = parsed.point
+        if (point != null) {
+            startTrip(Place(parsed.label ?: "Shared place", "", point.lat, point.lon))
+            return
+        }
+        // No coordinates in the text: the server reads the link.
+        if (Trip.destination != null) Trip.finish()
+        Trip.dismissSummary()
+        searchStatus.text = "Reading the shared place…"
+        val serial = ++searchSerial
+        val api = Api(this)
+        io.execute {
+            val r = runCatching { api.resolve(text) }
+            main.post {
+                if (serial != searchSerial) return@post
+                r.onSuccess { startTrip(it) }.onFailure {
+                    input.setText(parsed.label ?: "")
+                    searchStatus.text = "Could not read the shared place. Search for it here."
+                }
+            }
+        }
+    }
+
+    private fun startTrip(place: Place) {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            pendingPlace = place
+            val wanted = mutableListOf(
+                Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+            if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
+            requestPermissions(wanted.toTypedArray(), REQUEST_LOCATION)
+            return
+        }
+        searchSerial++
+        searchStatus.text = ""
+        results.removeAllViews()
+        input.setText("")
+        Trip.start(place)
+        startForegroundService(Intent(this, TripService::class.java))
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_LOCATION) return
+        val place = pendingPlace
+        pendingPlace = null
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            if (place != null) startTrip(place)
+        } else {
+            searchStatus.text = "The app needs precise location to measure speed and distance."
+        }
+    }
+
+    private fun lastKnownPoint(): LatLon? {
+        Trip.here?.let { return it }
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        return runCatching {
+            (lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER))
+                ?.let { LatLon(it.latitude, it.longitude) }
+        }.getOrNull()
+    }
+
+    // ---- Trip actions ----
+
+    private fun endTrip() {
+        Trip.finish()
+    }
+
+    private fun openWaze() {
+        val dest = Trip.destination ?: return
+        if (!Settings.canDrawOverlays(this) && !isInMultiWindowMode) {
+            AlertDialog.Builder(this)
+                .setMessage("To show the five lines on top of Waze, allow this app to display over other apps.")
+                .setPositiveButton("Allow") { _, _ -> askOverlayPermission() }
+                .setNegativeButton("Open Waze without") { _, _ -> launchWaze(dest) }
+                .show()
+            return
+        }
+        launchWaze(dest)
+    }
+
+    private fun launchWaze(dest: Place) {
+        val uri = Uri.parse(String.format(Locale.US, "https://waze.com/ul?ll=%.6f,%.6f&navigate=yes", dest.lat, dest.lon))
+        // In split screen this app stays on the screen, so no floating window.
+        if (!isInMultiWindowMode && Settings.canDrawOverlays(this)) Trip.overlayWanted = true
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("com.waze"))
+        } catch (e: ActivityNotFoundException) {
+            Trip.overlayWanted = false
+            try {
+                // The link opens the Waze page in the browser or the store.
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
+            } catch (e2: ActivityNotFoundException) {
+                Toast.makeText(this, "Waze is not installed", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun float() {
+        if (!Settings.canDrawOverlays(this)) {
+            askOverlayPermission()
+            return
+        }
+        Trip.overlayWanted = true
+        moveTaskToBack(true)
+    }
+
+    private fun askOverlayPermission() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, "Allow \"Display over other apps\" in the system settings", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showSettings() {
+        val field = EditText(this).apply {
+            setText(Api.serverUrl(this@MainActivity))
+            hint = "https://…"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine()
+        }
+        val box = FrameLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(field)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Server address")
+            .setMessage("The server finds places and routes. Leave empty to use the default.")
+            .setView(box)
+            .setPositiveButton("Save") { _, _ -> Api.setServerUrl(this, field.text.toString()) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // ---- Small view helpers ----
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun label(text: String, sp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        this.text = text
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        setTextColor(color)
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+    }
+
+    private fun button(text: String, onClick: () -> Unit) = TextView(this).apply {
+        this.text = text
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        setTextColor(Palette.TEXT)
+        setTypeface(typeface, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setSingleLine()
+        minimumHeight = dp(52)   // Large target: the driver must not need to aim.
+        setPadding(dp(8), dp(12), dp(8), dp(12))
+        background = GradientDrawable().apply {
+            setColor(Palette.PANEL)
+            cornerRadius = dp(10).toFloat()
+            setStroke(dp(1), Palette.TRACK)
+        }
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun hideKeyboard() {
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(input.windowToken, 0)
+    }
+
+    companion object {
+        private const val REQUEST_LOCATION = 1
+    }
+}
