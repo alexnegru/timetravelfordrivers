@@ -63,6 +63,13 @@ object Trip {
         val s = stats.summary(name)
         reset()
         summary = s
+        if (s != null) Store.addTrip(s)
+        changed()
+    }
+
+    /** Shows a trip from the history. */
+    fun showSummary(s: TripStats.Summary) {
+        summary = s
         changed()
     }
 
@@ -71,7 +78,7 @@ object Trip {
         changed()
     }
 
-    /** The five lines for the display. The speed base is the 30-second average, as an integer. */
+    /** The five lines for the display. The speed base is the 40-second average, as an integer. */
     fun ladder(): List<Eta.Row> = Eta.ladder(remainingM, avgKmh?.roundToInt()?.toDouble())
 
     private fun reset() {

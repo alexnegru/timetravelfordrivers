@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -39,8 +40,11 @@ import io.github.alexnegru.timetravel.core.LatLon
 import io.github.alexnegru.timetravel.core.Place
 import io.github.alexnegru.timetravel.core.TripStats
 import io.github.alexnegru.timetravel.ui.DialView
+import io.github.alexnegru.timetravel.ui.Fonts
 import io.github.alexnegru.timetravel.ui.LadderView
 import io.github.alexnegru.timetravel.ui.Palette
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -59,7 +63,10 @@ class MainActivity : Activity() {
     private lateinit var searchPane: LinearLayout
     private lateinit var input: EditText
     private lateinit var searchStatus: TextView
-    private lateinit var results: LinearLayout
+    private lateinit var lists: LinearLayout
+    /** The places of the last search. Null when no search is on the screen. */
+    private var found: List<Place>? = null
+    private val c get() = Palette.s
 
     private lateinit var tripPane: LinearLayout
     private lateinit var tripHeader: TextView
@@ -69,12 +76,14 @@ class MainActivity : Activity() {
 
     private lateinit var summaryPane: LinearLayout
     private lateinit var summaryTitle: TextView
-    private lateinit var summaryFacts: TextView
+    private lateinit var summaryValues: List<TextView>
     private lateinit var summaryLadder: LadderView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = FrameLayout(this).apply { setBackgroundColor(Palette.BLACK) }
+        Store.init(this)
+        Palette.follow(resources.configuration)
+        val root = FrameLayout(this).apply { setBackgroundColor(c.bg) }
         buildSearchPane()
         buildTripPane()
         buildSummaryPane()
@@ -147,80 +156,116 @@ class MainActivity : Activity() {
     private lateinit var tripBody: LinearLayout
 
     private fun buildSearchPane() {
-        searchPane = column().apply { setPadding(dp(20), dp(24), dp(20), dp(12)) }
-        searchPane.addView(label("Time Travel for Drivers", 22f, Palette.AMBER, bold = true))
-        searchPane.addView(label("Where do you want to go?", 14f, Palette.TEXT_DIM).apply { setPadding(0, dp(4), 0, dp(16)) })
+        searchPane = column().apply { setPadding(dp(16), dp(20), dp(16), dp(8)) }
+        searchPane.addView(label("Time Travel", 26f, c.text, bold = true))
+        searchPane.addView(label("for Drivers", 14f, c.dim).apply { setPadding(0, 0, 0, dp(16)) })
 
         input = EditText(this).apply {
-            hint = "Destination"
+            hint = "Where to?"
+            setHintTextColor(c.faint)
+            setTextColor(c.text)
+            typeface = Fonts.medium(this@MainActivity)
+            background = null
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setPadding(dp(20), dp(14), dp(8), dp(14))
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEARCH) { search(); true } else false
             }
         }
-        searchPane.addView(input, MATCH_PARENT, WRAP_CONTENT)
-        searchPane.addView(button("Search") { search() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        val bar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = round(c.card, 28)
+            elevation = dp(2).toFloat()
+            setPadding(0, 0, dp(6), 0)
+        }
+        bar.addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        bar.addView(button("Search", primary = true, small = true) { search() }, WRAP_CONTENT, WRAP_CONTENT)
+        searchPane.addView(bar, MATCH_PARENT, WRAP_CONTENT)
 
-        searchStatus = label("", 14f, Palette.TEXT_DIM).apply { setPadding(0, dp(12), 0, dp(4)) }
+        searchStatus = label("", 14f, c.dim).apply { setPadding(dp(4), dp(12), dp(4), dp(4)) }
         searchPane.addView(searchStatus)
 
-        results = column()
-        searchPane.addView(ScrollView(this).apply { addView(results) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        lists = column().apply { setPadding(dp(2), dp(4), dp(2), dp(8)) }
+        searchPane.addView(
+            ScrollView(this).apply { clipToPadding = false; addView(lists) },
+            LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)
+        )
 
         val footer = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        footer.addView(label("v${BuildConfig.VERSION_NAME}", 12f, Palette.TEXT_FAINT), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        footer.addView(label("Settings", 14f, Palette.TEXT_DIM).apply {
-            setPadding(dp(12), dp(8), 0, dp(8))
+        footer.addView(label("v${BuildConfig.VERSION_NAME}", 12f, c.faint), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        footer.addView(label("Settings", 14f, c.accent, bold = true).apply {
+            setPadding(dp(12), dp(8), dp(4), dp(8))
             setOnClickListener { showSettings() }
         })
         searchPane.addView(footer, MATCH_PARENT, WRAP_CONTENT)
     }
 
     private fun buildTripPane() {
-        tripPane = column().apply { setPadding(dp(8), dp(8), dp(8), dp(8)) }
-        tripHeader = label("", 16f, Palette.TEXT, bold = true).apply {
+        tripPane = column().apply { setPadding(dp(12), dp(12), dp(12), dp(8)) }
+        tripHeader = label("", 17f, c.text, bold = true).apply {
             setSingleLine()
-            gravity = Gravity.CENTER
+            ellipsize = TextUtils.TruncateAt.END
         }
-        tripStatus = label("", 14f, Palette.AMBER).apply { gravity = Gravity.CENTER }
-        tripPane.addView(tripHeader, MATCH_PARENT, WRAP_CONTENT)
-        tripPane.addView(tripStatus, MATCH_PARENT, WRAP_CONTENT)
+        tripStatus = label("", 14f, c.accent)
+        val head = column().apply {
+            background = round(c.card, 20)
+            elevation = dp(2).toFloat()
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+        head.addView(tripHeader, MATCH_PARENT, WRAP_CONTENT)
+        head.addView(tripStatus, MATCH_PARENT, WRAP_CONTENT)
+        tripPane.addView(head, MATCH_PARENT, WRAP_CONTENT)
 
         dial = DialView(this)
         ladder = LadderView(this)
         tripBody = LinearLayout(this)
         tripBody.addView(dial, LinearLayout.LayoutParams(0, 0, 1f).matchCross())
         tripBody.addView(ladder, LinearLayout.LayoutParams(0, 0, 1f).matchCross())
-        tripPane.addView(tripBody, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        tripPane.addView(tripBody, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
 
+        tripPane.addView(
+            button("Open in Waze", primary = true) { openWaze() },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(4), dp(8), dp(4), 0) }
+        )
         val buttons = LinearLayout(this)
         val lp = { LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(dp(4), dp(8), dp(4), 0) } }
-        buttons.addView(button("Open in Waze") { openWaze() }, lp())
         buttons.addView(button("Float") { float() }, lp())
         buttons.addView(button("End trip") { endTrip() }, lp())
         tripPane.addView(buttons, MATCH_PARENT, WRAP_CONTENT)
     }
 
     private fun buildSummaryPane() {
-        summaryPane = column().apply { setPadding(dp(20), dp(24), dp(20), dp(12)) }
-        summaryPane.addView(label("Trip summary", 22f, Palette.AMBER, bold = true))
-        summaryTitle = label("", 16f, Palette.TEXT).apply { setPadding(0, dp(4), 0, dp(12)) }
+        summaryPane = column().apply { setPadding(dp(16), dp(20), dp(16), dp(8)) }
+        summaryPane.addView(label("Trip summary", 26f, c.text, bold = true))
+        summaryTitle = label("", 16f, c.dim).apply { setPadding(0, dp(2), 0, dp(14)) }
         summaryPane.addView(summaryTitle)
-        summaryFacts = label("", 18f, Palette.TEXT).apply {
-            typeface = Typeface.MONOSPACE
-            setLineSpacing(dp(4).toFloat(), 1f)
+
+        val tiles = LinearLayout(this)
+        summaryValues = listOf("Time", "Distance", "Average").mapIndexed { i, name ->
+            val value = label("", 20f, c.text, bold = true).apply { setSingleLine() }
+            val tile = column().apply {
+                background = round(c.card, 18)
+                elevation = dp(2).toFloat()
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                addView(value)
+                addView(label(name, 12f, c.dim))
+            }
+            tiles.addView(tile, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                setMargins(if (i == 0) dp(2) else dp(5), dp(2), if (i == 2) dp(2) else dp(5), dp(4))
+            })
+            value
         }
-        summaryPane.addView(summaryFacts)
+        summaryPane.addView(tiles, MATCH_PARENT, WRAP_CONTENT)
         summaryPane.addView(
-            label("The same distance at a different average speed:", 14f, Palette.TEXT_DIM)
-                .apply { setPadding(0, dp(16), 0, dp(4)) }
+            label("The same distance at a different average speed:", 14f, c.dim)
+                .apply { setPadding(dp(2), dp(16), 0, dp(4)) }
         )
         summaryLadder = LadderView(this).apply { baseLabel = "YOU" }
         summaryPane.addView(summaryLadder, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        summaryPane.addView(button("Done") { Trip.dismissSummary() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        summaryPane.addView(button("Done", primary = true) { Trip.dismissSummary() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
     }
 
     /**
@@ -237,7 +282,8 @@ class MainActivity : Activity() {
     private fun render() {
         val dest = Trip.destination
         val summary = Trip.summary
-        searchPane.visibility = if (dest == null && summary == null) View.VISIBLE else View.GONE
+        val home = dest == null && summary == null
+        searchPane.visibility = if (home) View.VISIBLE else View.GONE
         tripPane.visibility = if (dest != null) View.VISIBLE else View.GONE
         summaryPane.visibility = if (dest == null && summary != null) View.VISIBLE else View.GONE
 
@@ -253,15 +299,68 @@ class MainActivity : Activity() {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         if (summary != null) renderSummary(summary)
+        if (home) renderLists()
     }
 
     private fun renderSummary(s: TripStats.Summary) {
         summaryTitle.text = s.destination
-        summaryFacts.text = String.format(
-            Locale.US, "Time      %s\nDistance  %s\nAverage   %.0f km/h",
-            Eta.formatDuration(s.seconds), formatKm(s.distanceM), s.avgKmh
-        )
+        summaryValues[0].text = Eta.formatDuration(s.seconds)
+        summaryValues[1].text = formatKm(s.distanceM)
+        summaryValues[2].text = String.format(Locale.US, "%.0f km/h", s.avgKmh)
         summaryLadder.rows = s.rows
+    }
+
+    /** Search results when there are some. If not, the recent destinations and the trip history. */
+    private fun renderLists() {
+        lists.removeAllViews()
+        val found = found
+        if (found != null) {
+            for (p in found) lists.addView(row(p.name, p.address, onClick = { startTrip(p) }))
+            lists.addView(label("Clear results", 14f, c.accent, bold = true).apply {
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                setOnClickListener { clearResults() }
+            })
+            return
+        }
+        val recents = Store.recents()
+        if (recents.isNotEmpty()) {
+            lists.addView(section("Recent"))
+            for (p in recents) {
+                lists.addView(row(p.name, p.address, onClick = { startTrip(p) }, onDelete = {
+                    Store.removeRecent(p)
+                    renderLists()
+                }))
+            }
+        }
+        val trips = Store.trips()
+        if (trips.isNotEmpty()) {
+            lists.addView(section("Trip history"))
+            val date = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault())
+            for (t in trips) {
+                val s = t.summary
+                val facts = String.format(
+                    Locale.US, "%s · %s · %s · %.0f km/h",
+                    date.format(Date(t.endedAt)), formatKm(s.distanceM), Eta.formatDuration(s.seconds), s.avgKmh
+                )
+                lists.addView(row(s.destination, facts, onClick = { Trip.showSummary(s) }, onDelete = {
+                    AlertDialog.Builder(this)
+                        .setMessage("Delete this trip from the history?")
+                        .setPositiveButton("Delete") { _, _ ->
+                            Store.removeTrip(t.endedAt)
+                            renderLists()
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }))
+            }
+        }
+    }
+
+    private fun clearResults() {
+        searchSerial++
+        found = null
+        searchStatus.text = ""
+        renderLists()
     }
 
     private fun formatKm(m: Double): String =
@@ -280,7 +379,8 @@ class MainActivity : Activity() {
         }
         val serial = ++searchSerial
         searchStatus.text = "Searching…"
-        results.removeAllViews()
+        found = null
+        renderLists()
         val api = Api(this)
         val near = lastKnownPoint()
         io.execute {
@@ -295,17 +395,8 @@ class MainActivity : Activity() {
 
     private fun showResults(places: List<Place>) {
         searchStatus.text = if (places.isEmpty()) "No place found" else ""
-        results.removeAllViews()
-        for (p in places) {
-            val item = column().apply {
-                setPadding(dp(4), dp(12), dp(4), dp(12))
-                isClickable = true
-                setOnClickListener { startTrip(p) }
-            }
-            item.addView(label(p.name, 17f, Palette.TEXT, bold = true))
-            if (p.address.isNotEmpty()) item.addView(label(p.address, 14f, Palette.TEXT_DIM))
-            results.addView(item, MATCH_PARENT, WRAP_CONTENT)
-        }
+        found = places.takeIf { it.isNotEmpty() }
+        renderLists()
     }
 
     /** A place shared from a map app, or a geo: link. */
@@ -351,8 +442,9 @@ class MainActivity : Activity() {
         }
         searchSerial++
         searchStatus.text = ""
-        results.removeAllViews()
+        found = null
         input.setText("")
+        Store.addRecent(place)
         Trip.start(place)
         startForegroundService(Intent(this, TripService::class.java))
     }
@@ -463,23 +555,57 @@ class MainActivity : Activity() {
         this.text = text
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
         setTextColor(color)
-        if (bold) setTypeface(typeface, Typeface.BOLD)
+        typeface = if (bold) Fonts.bold(this@MainActivity) else Fonts.regular(this@MainActivity)
     }
 
-    private fun button(text: String, onClick: () -> Unit) = TextView(this).apply {
+    private fun round(color: Int, radiusDp: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radiusDp).toFloat()
+    }
+
+    private fun section(title: String) = label(title, 13f, c.dim, bold = true).apply {
+        setPadding(dp(6), dp(14), dp(6), dp(6))
+    }
+
+    /** One card of a list: two lines of text, and a delete mark when the item can go. */
+    private fun row(title: String, detail: String, onClick: () -> Unit, onDelete: (() -> Unit)? = null): View {
+        val card = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = round(c.card, 18)
+            elevation = dp(1).toFloat()
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+        val texts = column().apply { setPadding(dp(16), dp(12), dp(8), dp(12)) }
+        texts.addView(label(title, 16f, c.text, bold = true).apply {
+            setSingleLine()
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        if (detail.isNotEmpty()) texts.addView(label(detail, 13f, c.dim).apply { maxLines = 2 })
+        card.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (onDelete != null) {
+            card.addView(label("✕", 16f, c.faint).apply {
+                gravity = Gravity.CENTER
+                contentDescription = "Delete"
+                setOnClickListener { onDelete() }
+            }, LinearLayout.LayoutParams(dp(52), MATCH_PARENT))
+        }
+        card.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(2), dp(4), dp(2), dp(4)) }
+        return card
+    }
+
+    private fun button(text: String, primary: Boolean = false, small: Boolean = false, onClick: () -> Unit) = TextView(this).apply {
         this.text = text
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        setTextColor(Palette.TEXT)
-        setTypeface(typeface, Typeface.BOLD)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (small) 14f else 16f)
+        setTextColor(if (primary) c.onFill else c.text)
+        typeface = Fonts.bold(this@MainActivity)
         gravity = Gravity.CENTER
         setSingleLine()
-        minimumHeight = dp(52)   // Large target: the driver must not need to aim.
-        setPadding(dp(8), dp(12), dp(8), dp(12))
-        background = GradientDrawable().apply {
-            setColor(Palette.PANEL)
-            cornerRadius = dp(10).toFloat()
-            setStroke(dp(1), Palette.TRACK)
-        }
+        // Large target: the driver must not need to aim.
+        minimumHeight = dp(if (small) 40 else 54)
+        setPadding(dp(18), dp(8), dp(18), dp(8))
+        background = round(if (primary) c.fill else c.card, 27)
+        if (!primary) elevation = dp(1).toFloat()
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }

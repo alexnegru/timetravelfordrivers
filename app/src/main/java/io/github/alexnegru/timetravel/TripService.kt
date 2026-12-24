@@ -33,7 +33,7 @@ import io.github.alexnegru.timetravel.core.Place
 import io.github.alexnegru.timetravel.core.RouteTracker
 import io.github.alexnegru.timetravel.core.SpeedAverager
 import io.github.alexnegru.timetravel.ui.LadderView
-import io.github.alexnegru.timetravel.ui.Palette
+import io.github.alexnegru.timetravel.ui.Scheme
 import java.util.concurrent.Executors
 
 /**
@@ -56,6 +56,7 @@ class TripService : Service(), LocationListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Store.init(this)
         if (intent?.action == ACTION_END) {
             Trip.finish()
             stopSelf()
@@ -255,12 +256,14 @@ class TripService : Service(), LocationListener {
         }
         val view = LadderView(this).apply {
             background = GradientDrawable().apply {
-                setColor(0xE6000000.toInt())
+                setColor(0xF0141C26.toInt())
                 cornerRadius = 14 * d
-                setStroke((1 * d).toInt().coerceAtLeast(1), Palette.TRACK)
+                setStroke((1 * d).toInt().coerceAtLeast(1), Scheme.DARK.track)
             }
             val p = (6 * d).toInt()
             setPadding(p, p, p, p)
+            // The window sits on a map, so it is dark in both modes.
+            scheme = Scheme.DARK
             rows = Trip.ladder()
         }
         // Drag to move. Double tap to open the app.
@@ -310,7 +313,7 @@ class TripService : Service(), LocationListener {
         const val ACTION_END = "io.github.alexnegru.timetravel.END"
         private const val CHANNEL = "trip"
         private const val NOTIFICATION_ID = 1
-        private const val AVERAGE_WINDOW_MS = 30_000L
+        private const val AVERAGE_WINDOW_MS = 40_000L
         private const val OFF_ROUTE_M = 120.0
         private const val OFF_ROUTE_FIXES = 5
         private const val ROUTE_MIN_INTERVAL_MS = 20_000L

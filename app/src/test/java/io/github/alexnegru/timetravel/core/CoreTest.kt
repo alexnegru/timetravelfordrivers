@@ -122,14 +122,16 @@ class CoreTest {
 
     // ---- SpeedAverager ----
 
-    @Test fun averageOfTheLast30Seconds() {
-        val a = SpeedAverager(30_000)
+    @Test fun averageOfTheLast40Seconds() {
+        val a = SpeedAverager()
         assertNull(a.average(0))
         a.add(0, 50.0)
         a.add(10_000, 100.0)
         assertEquals(75.0, a.average(10_000)!!, 1e-9)
-        a.add(31_000, 90.0)               // the first sample is now too old
-        assertEquals(95.0, a.average(31_000)!!, 1e-9)
+        a.add(31_000, 90.0)               // 31 seconds: the first sample still counts
+        assertEquals(80.0, a.average(31_000)!!, 1e-9)
+        a.add(41_000, 90.0)               // the first sample is now too old
+        assertEquals(280.0 / 3, a.average(41_000)!!, 1e-9)
         assertNull(a.average(100_000))
     }
 

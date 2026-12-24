@@ -5,27 +5,28 @@ An Android app that shows how much time a different speed gives you on the trip 
 You enter a destination. The app measures the distance that remains on the route and shows five lines:
 
 ```
- +20   130    19 min   -4 min
- +10   120    21 min   -2 min
- ───────────────────────────────
- NOW   110    23 min
- ───────────────────────────────
- -10   100    25 min   +2 min
- -20    90    28 min   +5 min
+ 130    -4 min    19 min
+ 120    -2 min    21 min
+ 110 NOW  23 min
+ 100    +2 min    25 min
+  90    +5 min    28 min
 ```
+
+The large value on each line is the time that the other speed saves or costs.
 
 The idea is the paceometer (Peer and Gamliel, 2013), made popular by Rory Sutherland: a dial that shows the minutes for a fixed distance. The app is a companion to Waze. It is not a navigation app.
 
-## Functions in version 0.1.0
+## Functions in version 0.2.0
 
 - Destination from a search, from "Share" in a map app, or from a `geo:` link.
 - Dial with the speed in km/h and the minutes for 10 km.
-- Five duration lines. The speed base is the average of the last 30 seconds.
+- Five duration lines. The speed base is the average of the last 40 seconds.
 - A line shows `--` when its speed is below 5 km/h.
 - The remaining distance is measured along the route line. The app gets a new route when you leave the route.
 - "Open in Waze" starts Waze with the destination.
 - "Float" shows the five lines in a small window on top of other apps. Drag it to move it. Tap it two times to open the app.
 - Split screen is supported.
+- Recent destinations and a trip history, saved on the phone. You can delete each item.
 - Trip summary at the end: time, distance, average speed, and the time the same distance takes at 10 or 20 km/h more or less.
 
 Not tested on a phone yet. See `CHANGELOG.md`.
@@ -81,3 +82,5 @@ The app sends your position to the server only to get a route and to sort search
 ## Licence
 
 GPL-3.0-or-later. See `LICENSE`.
+
+The app includes the Rubik font, under the SIL Open Font License. See `OFL-Rubik.txt`.

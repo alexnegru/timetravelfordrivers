@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Landing page proposals</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #2a2a2e; font-family: "Noto Sans", "DejaVu Sans", sans-serif; display: flex; gap: 28px; padding: 28px; width: max-content; }
+  .col { width: 390px; }
+  .tag { color: #fff; font: 700 15px "Noto Sans", sans-serif; margin: 0 0 10px; letter-spacing: .04em; }
+  .phone { width: 390px; height: 1180px; overflow: hidden; border-radius: 22px; position: relative; }
+  .mono { font-family: "DejaVu Sans Mono", monospace; }
+
+  /* A: Instrument */
+  .a { background: #000; color: #e6e6e6; padding: 26px 22px; }
+  .a .brand { font: 700 12px "DejaVu Sans Mono", monospace; color: #ffb300; letter-spacing: .18em; }
+  .a h1 { font: 700 34px/1.12 "Noto Sans", sans-serif; margin: 26px 0 10px; color: #fff; }
+  .a p.lead { color: #a0a0a0; font-size: 16px; line-height: 1.5; margin: 0 0 22px; }
+  .a .ladder { border: 1px solid #262626; border-radius: 14px; padding: 12px 16px; background: #0a0a0a; }
+  .a .row { display: flex; justify-content: space-between; align-items: baseline; font-family: "DejaVu Sans Mono", monospace; font-weight: 700; color: #8a8a8a; }
+  .a .r2 { font-size: 17px; padding: 5px 0; color: #6a6a6a; }
+  .a .r1 { font-size: 23px; padding: 6px 0; color: #b0b0b0; }
+  .a .r0 { font-size: 40px; padding: 10px 0; color: #ffb300; border-top: 1px solid #3a2c00; border-bottom: 1px solid #3a2c00; margin: 6px 0; }
+  .a .row small { font-size: .55em; color: inherit; opacity: .75; }
+  .a .slider { margin: 18px 0 6px; height: 4px; background: #262626; border-radius: 2px; position: relative; }
+  .a .slider i { position: absolute; left: 0; width: 55%; height: 4px; background: #ffb300; border-radius: 2px; }
+  .a .slider b { position: absolute; left: 55%; top: -9px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #ffb300; }
+  .a .hint { font: 12px "DejaVu Sans Mono", monospace; color: #707070; display: flex; justify-content: space-between; }
+  .a .get { display: block; margin: 26px 0 10px; padding: 17px; text-align: center; background: #ffb300; color: #000; font-weight: 700; border-radius: 12px; font-size: 17px; }
+  .a .sub { text-align: center; font: 12px "DejaVu Sans Mono", monospace; color: #707070; }
+  .a h2 { font: 700 12px "DejaVu Sans Mono", monospace; color: #ffb300; letter-spacing: .18em; margin: 34px 0 12px; }
+  .a .step { display: flex; gap: 14px; padding: 12px 0; border-top: 1px solid #1c1c1c; font-size: 15px; color: #c8c8c8; line-height: 1.4; }
+  .a .step b { font: 700 15px "DejaVu Sans Mono", monospace; color: #ffb300; }
+
+  /* B: Departure board */
+  .b { background: #101418; color: #f2f2f2; padding: 26px 20px; }
+  .b .brand { font: 700 12px "DejaVu Sans Mono", monospace; color: #f5d400; letter-spacing: .18em; display: flex; justify-content: space-between; }
+  .b .brand span { color: #7d8790; }
+  .b h1 { font: 700 15px "DejaVu Sans Mono", monospace; letter-spacing: .16em; color: #7d8790; margin: 30px 0 10px; }
+  .b .board { background: #05070a; border-radius: 10px; padding: 14px 12px; border: 1px solid #232a31; }
+  .b .hd, .b .ln { display: grid; grid-template-columns: 96px 1fr 74px; gap: 8px; align-items: center; }
+  .b .hd { font: 700 10px "DejaVu Sans Mono", monospace; color: #7d8790; letter-spacing: .14em; padding: 0 2px 8px; }
+  .b .ln { padding: 5px 0; }
+  .b .flap { display: flex; gap: 3px; }
+  .b .flap span { background: linear-gradient(#262c33 0 49%, #05070a 49% 52%, #1c2127 52%); color: #fff; font: 700 19px "DejaVu Sans Mono", monospace; width: 21px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 3px; }
+  .b .ln.now .flap span { color: #f5d400; }
+  .b .st { font: 700 12px "DejaVu Sans Mono", monospace; text-align: right; color: #7d8790; }
+  .b .ln.now .st { color: #f5d400; }
+  .b .big { font: 700 31px/1.15 "Noto Sans", sans-serif; margin: 28px 0 10px; }
+  .b p.lead { color: #aab3bb; font-size: 16px; line-height: 1.5; margin: 0 0 22px; }
+  .b .get { display: block; padding: 17px; text-align: center; background: #f5d400; color: #05070a; font: 700 15px "DejaVu Sans Mono", monospace; letter-spacing: .1em; border-radius: 6px; }
+  .b .sub { text-align: center; font: 12px "DejaVu Sans Mono", monospace; color: #7d8790; margin-top: 10px; }
+  .b .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 30px; }
+  .b .cell { background: #171c21; border-radius: 8px; padding: 14px; font-size: 14px; color: #aab3bb; line-height: 1.4; }
+  .b .cell b { display: block; font: 700 11px "DejaVu Sans Mono", monospace; letter-spacing: .14em; color: #f5d400; margin-bottom: 6px; }
+
+  /* C: Paper / essay */
+  .c { background: #f4efe6; color: #1d1b18; padding: 28px 24px; font-family: "DejaVu Serif", serif; }
+  .c .brand { font: 700 12px "Noto Sans", sans-serif; letter-spacing: .16em; color: #1d1b18; border-bottom: 2px solid #1d1b18; padding-bottom: 10px; display: flex; justify-content: space-between; }
+  .c .brand span { font-weight: 400; color: #7a7266; }
+  .c h1 { font: 700 33px/1.16 "DejaVu Serif", serif; margin: 28px 0 14px; }
+  .c h1 em { font-style: normal; color: #b3261e; }
+  .c p.lead { font-size: 16px; line-height: 1.6; color: #4a453d; margin: 0 0 22px; }
+  .c .fig { border-top: 1px solid #c9c0b0; border-bottom: 1px solid #c9c0b0; padding: 16px 0 12px; }
+  .c .fig .cap { font: 700 11px "Noto Sans", sans-serif; letter-spacing: .12em; color: #7a7266; margin-bottom: 12px; }
+  .c .bar { display: grid; grid-template-columns: 78px 1fr 58px; align-items: center; gap: 10px; font: 13px "Noto Sans", sans-serif; margin: 7px 0; color: #4a453d; }
+  .c .bar i { height: 14px; background: #1d1b18; display: block; }
+  .c .bar.hot i { background: #b3261e; }
+  .c .bar b { text-align: right; font-weight: 700; color: #1d1b18; }
+  .c .note { font: italic 13px/1.5 "DejaVu Serif", serif; color: #7a7266; margin-top: 12px; }
+  .c .get { display: block; margin: 26px 0 10px; padding: 17px; text-align: center; background: #1d1b18; color: #f4efe6; font: 700 16px "Noto Sans", sans-serif; border-radius: 4px; }
+  .c .sub { text-align: center; font: 12px "Noto Sans", sans-serif; color: #7a7266; }
+  .c h2 { font: 700 20px "DejaVu Serif", serif; margin: 32px 0 10px; }
+  .c p.body { font-size: 15px; line-height: 1.65; color: #4a453d; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+
+<div class="col" id="A">
+  <p class="tag">A. INSTRUMENT</p>
+  <div class="phone a">
+    <div class="brand">TIME TRAVEL FOR DRIVERS</div>
+    <h1>Your speed, shown as minutes.</h1>
+    <p class="lead">An Android companion to Waze. It shows your arrival time at five speeds, for the trip you drive now.</p>
+    <div class="ladder">
+      <div class="row r2"><span>130 km/h</span><span>19 min <small>-4</small></span></div>
+      <div class="row r1"><span>120 km/h</span><span>21 min <small>-2</small></span></div>
+      <div class="row r0"><span>110 <small>NOW</small></span><span>23 min</span></div>
+      <div class="row r1"><span>100 km/h</span><span>25 min <small>+2</small></span></div>
+      <div class="row r2"><span>90 km/h</span><span>28 min <small>+5</small></span></div>
+    </div>
+    <div class="slider"><i></i><b></b></div>
+    <div class="hint"><span>Move the speed</span><span>42 km to go</span></div>
+    <a class="get">Download for Android</a>
+    <div class="sub">v0.1.1 · free · open source</div>
+    <h2>HOW IT WORKS</h2>
+    <div class="step"><b>1</b><span>Enter a destination, or share one from your map app.</span></div>
+    <div class="step"><b>2</b><span>Tap "Open in Waze". Waze navigates.</span></div>
+    <div class="step"><b>3</b><span>The five lines float on top of Waze.</span></div>
+    <div class="step"><b>4</b><span>At the end you get a trip summary.</span></div>
+  </div>
+</div>
+
+<div class="col" id="B">
+  <p class="tag">B. DEPARTURE BOARD</p>
+  <div class="phone b">
+    <div class="brand">TIME TRAVEL FOR DRIVERS <span>v0.1.1</span></div>
+    <h1>ARRIVALS · 42 KM TO GO</h1>
+    <div class="board">
+      <div class="hd"><span>SPEED</span><span>TRIP TIME</span><span style="text-align:right">CHANGE</span></div>
+      <div class="ln"><div class="flap"><span>1</span><span>3</span><span>0</span></div><div class="flap"><span>1</span><span>9</span><span> </span><span>M</span><span>I</span><span>N</span></div><div class="st">-4 MIN</div></div>
+      <div class="ln"><div class="flap"><span>1</span><span>2</span><span>0</span></div><div class="flap"><span>2</span><span>1</span><span> </span><span>M</span><span>I</span><span>N</span></div><div class="st">-2 MIN</div></div>
+      <div class="ln now"><div class="flap"><span>1</span><span>1</span><span>0</span></div><div class="flap"><span>2</span><span>3</span><span> </span><span>M</span><span>I</span><span>N</span></div><div class="st">NOW</div></div>
+      <div class="ln"><div class="flap"><span>1</span><span>0</span><span>0</span></div><div class="flap"><span>2</span><span>5</span><span> </span><span>M</span><span>I</span><span>N</span></div><div class="st">+2 MIN</div></div>
+      <div class="ln"><div class="flap"><span> </span><span>9</span><span>0</span></div><div class="flap"><span>2</span><span>8</span><span> </span><span>M</span><span>I</span><span>N</span></div><div class="st">+5 MIN</div></div>
+    </div>
+    <div class="big">Each speed has an arrival time. See all five.</div>
+    <p class="lead">An Android app that floats on top of Waze and shows how long your trip takes at each speed.</p>
+    <a class="get">DOWNLOAD FOR ANDROID</a>
+    <div class="sub">free · open source · no account</div>
+    <div class="grid">
+      <div class="cell"><b>WAZE</b>One tap opens Waze with your destination.</div>
+      <div class="cell"><b>FLOAT</b>The five lines stay on top of the map.</div>
+      <div class="cell"><b>SPLIT</b>Works in Android split screen.</div>
+      <div class="cell"><b>SUMMARY</b>Trip time, distance and average speed.</div>
+    </div>
+  </div>
+</div>
+
+<div class="col" id="C">
+  <p class="tag">C. THE ESSAY</p>
+  <div class="phone c">
+    <div class="brand">TIME TRAVEL FOR DRIVERS <span>Android</span></div>
+    <h1>From 110 to 130 km/h, a 42 km trip gets <em>4 minutes</em> shorter.</h1>
+    <p class="lead">A speedometer shows kilometres per hour. This app shows the minutes. The idea is the paceometer, which Rory Sutherland made popular.</p>
+    <div class="fig">
+      <div class="cap">MINUTES FOR 10 KM</div>
+      <div class="bar"><span>30 km/h</span><i style="width:100%"></i><b>20.0</b></div>
+      <div class="bar"><span>50 km/h</span><i style="width:60%"></i><b>12.0</b></div>
+      <div class="bar"><span>90 km/h</span><i style="width:33.5%"></i><b>6.7</b></div>
+      <div class="bar"><span>110 km/h</span><i style="width:27.5%"></i><b>5.5</b></div>
+      <div class="bar hot"><span>130 km/h</span><i style="width:23%"></i><b>4.6</b></div>
+      <div class="note">Each step up in speed gives a smaller gain in time.</div>
+    </div>
+    <a class="get">Download for Android</a>
+    <div class="sub">v0.1.1 · free · open source on GitHub</div>
+    <h2>What the app does</h2>
+    <p class="body">You enter a destination. The app opens Waze for navigation and stays on top of it with five lines: your arrival time now, and at 10 and 20 km/h more and less.</p>
+    <p class="body">At the end of the trip you get a summary with the time each speed would have given.</p>
+  </div>
+</div>
+
+</body>
+</html>

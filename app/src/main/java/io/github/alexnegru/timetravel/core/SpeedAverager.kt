@@ -1,7 +1,7 @@
 package io.github.alexnegru.timetravel.core
 
 /** Mean of the speed samples in the last [windowMs] milliseconds. */
-class SpeedAverager(private val windowMs: Long = 30_000) {
+class SpeedAverager(private val windowMs: Long = 40_000) {
     private val times = ArrayDeque<Long>()
     private val speeds = ArrayDeque<Double>()
 
