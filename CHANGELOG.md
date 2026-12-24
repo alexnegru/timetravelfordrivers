@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 (2026-12-24)
+
+Built and unit tested. Not yet run on a phone.
+
+- Fix: the three Rubik font files of 0.2.0 held a web page, not a font, so the app showed the system font. Rubik is now one real variable font file in `assets/fonts/`.
+
+APK: `releases/timetravel-drivers-0.2.1.apk`
+SHA-256: `2d1582c931e0b9dbb973d45957e337b790d5c58cf13537d95ac2b801a9130169`
+
 ## 0.2.0 (2026-12-24)
 
 Built and unit tested. Not yet run on a phone.

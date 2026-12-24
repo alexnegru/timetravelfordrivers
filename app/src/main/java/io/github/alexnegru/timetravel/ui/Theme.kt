@@ -48,10 +48,17 @@ object Fonts {
     private var medium: Typeface? = null
     private var bold: Typeface? = null
 
-    fun regular(c: Context): Typeface = regular ?: load(c, R.font.rubik_regular, Typeface.DEFAULT).also { regular = it }
-    fun medium(c: Context): Typeface = medium ?: load(c, R.font.rubik_medium, Typeface.DEFAULT_BOLD).also { medium = it }
-    fun bold(c: Context): Typeface = bold ?: load(c, R.font.rubik_bold, Typeface.DEFAULT_BOLD).also { bold = it }
+    fun regular(c: Context): Typeface = regular ?: load(c, 400, Typeface.DEFAULT).also { regular = it }
+    fun medium(c: Context): Typeface = medium ?: load(c, 500, Typeface.DEFAULT_BOLD).also { medium = it }
+    fun bold(c: Context): Typeface = bold ?: load(c, 700, Typeface.DEFAULT_BOLD).also { bold = it }
 
-    private fun load(c: Context, id: Int, fallback: Typeface): Typeface =
-        runCatching { c.applicationContext.resources.getFont(id) }.getOrDefault(fallback)
+    // Rubik is one variable font file in assets/. Each weight is an instance of
+    // it. If the file cannot load, the app uses the system font.
+    private fun load(c: Context, weight: Int, fallback: Typeface): Typeface =
+        runCatching {
+            Typeface.Builder(c.applicationContext.assets, "fonts/rubik.ttf")
+                .setFontVariationSettings("'wght' $weight")
+                .setWeight(weight)
+                .build()
+        }.getOrDefault(fallback)
 }
