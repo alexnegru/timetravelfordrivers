@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 (2026-12-24)
+
+- The default server address is https://timetravel.holdyourponies.money.
+
+APK: `releases/timetravel-drivers-0.1.1.apk`
+SHA-256: `a2223f552f573a2d1afb1b40084205833ddea07854932e03785220bfc92f84ef`
+
 ## 0.1.0 (2026-12-24)
 
 First version. Built and unit tested. Not yet run on a phone.
