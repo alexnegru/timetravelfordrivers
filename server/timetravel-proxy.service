@@ -1,12 +1,16 @@
 [Unit]
 Description=Time Travel for Drivers proxy
 After=network-online.target
+Wants=network-online.target
 
 [Service]
 WorkingDirectory=/root/claudealex/timetravel-drivers/server
-EnvironmentFile=/root/claudealex/timetravel-drivers/server/.env
+# The key file can be absent: the server then answers 503 until it is there.
+EnvironmentFile=-/root/.googlemaps-env
+Environment=PORT=8787 HOST=127.0.0.1 DAILY_CAP=2000 RATE_PER_MINUTE=30
 ExecStart=/usr/local/bin/node server.mjs
 Restart=on-failure
+RestartSec=3
 MemoryMax=150M
 
 [Install]
